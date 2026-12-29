@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Arbeitszeit erfassen</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Arbeitszeit">
+<meta name="theme-color" content="#00a86b">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#000,#eefaf4);--soft:light-dark(#4d5752,#a3b8ae);--line:light-dark(#d5dbd8,#1f3a2e);--field:light-dark(#f1f4f2,#0e271b);--green:#00a86b;--pink:light-dark(#ffd6e0,#4a1f2c);--warn:light-dark(#a3123a,#ff9db5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:0;border-radius:6px;padding:0 16px;font-weight:600;cursor:pointer;background:none}
+button:disabled,input:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.in{max-width:920px;margin:auto;padding-inline:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--green);color:#000}
+header .in{padding-block:14px 0}
+h1{font-size:17px;font-weight:600;margin:0}
+.top{display:flex;align-items:center;justify-content:space-between}
+nav{display:flex;align-items:center;margin-right:-10px}
+nav button{width:44px;padding:0;font-size:26px;line-height:1}
+nav b{font-size:22px;font-weight:800}
+#head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px;margin-top:12px}
+#pay{font-size:clamp(24px,6.5vw,36px);font-weight:800;line-height:1.1;white-space:nowrap}
+#rate{margin:4px 0 10px}
+header h2{font-size:clamp(26px,7vw,36px);font-weight:800;line-height:1.05;margin:0;background:#fff;color:#c8001e;border-radius:6px;padding:5px 8px}
+#tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:20px;padding-bottom:4px}
+#tabs button{padding:0;border-radius:6px;background:#fff;color:#c8001e;font-size:15px}
+#tabs button[aria-selected=true]{background:#c8001e;color:#fff;font-weight:800}
+#tabs button.cur:not([aria-selected=true]){box-shadow:inset 0 -4px #000}
+@media(min-width:700px){#tabs{grid-template-columns:repeat(12,minmax(0,1fr));padding-bottom:0}#tabs button{border-radius:6px 6px 0 0}}
+.sum{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 24px;margin-top:14px}
+.sum b{display:block;font-size:clamp(60px,18vw,112px);line-height:.95;font-weight:800;letter-spacing:-.03em}
+.sum p{margin:6px 0 0}
+#today{background:#000;color:#fff}
+header :focus-visible{outline-color:#000}
+</style>
+<header><div class="in">
+  <div class="top"><h1>Meine Arbeitszeit</h1><nav aria-label="Jahr wählen"><button id="prev" aria-label="Voriges Jahr">‹</button><b id="year" aria-live="polite"></b><button id="next" aria-label="Nächstes Jahr">›</button></nav></div>
+  <div id="head"><h2 id="month"></h2><span id="pay"></span></div>
+  <p id="rate"></p>
+  <div class="sum"><div><b id="total">0:00</b><p id="sub">Stunden</p></div><button id="today">Zu heute</button></div>
+  <div id="tabs" role="tablist" aria-label="Monat wählen"></div>
+</div></header>
+
+<style>
+#state{margin:0;padding:10px 0;font-size:15px;color:var(--soft);min-height:42px}
+#state.bad{color:var(--warn);font-weight:600}
+#state button{min-height:36px;text-decoration:underline;padding:0 8px}
+ol{list-style:none;margin:0;padding:0;border-top:3px solid var(--ink)}
+li{display:grid;grid-template-columns:50px minmax(0,1fr);gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line);scroll-margin-top:12px}
+li.now{background:var(--pink);box-shadow:-16px 0 var(--pink),16px 0 var(--pink)}
+.d{line-height:1.1}.d b{display:block;font-size:30px;font-weight:800;color:light-dark(#c8001e,#ff7070)}.d span{font-size:14px;color:var(--soft)}
+.sh{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:8px 28px}
+.s{display:grid;grid-template-columns:minmax(0,1fr) 10px minmax(0,1fr) 46px;gap:6px;align-items:center}
+.s i{font-style:normal;text-align:center}
+.s output{text-align:right;color:var(--soft);font-size:15px}
+input[type=time]{appearance:none;-webkit-appearance:none;width:100%;height:44px;border:1px solid var(--line);border-radius:6px;background:var(--field);padding:0 8px;font-size:17px;font-weight:600;text-align:center}
+.now input[type=time]{background:var(--bg)}
+li.now .s:first-child input:first-child{border:2px solid #c8001e}
+input::-webkit-date-and-time-value{text-align:center;margin:0}
+input::-webkit-calendar-picker-indicator{display:none}
+.f{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-height:28px}
+.f strong{margin-left:auto;font-size:18px}
+.f em{flex-basis:100%;order:2;font-style:normal;font-size:14px;color:var(--soft)}
+.f em.bad{color:var(--warn);font-weight:600}
+.f button{padding:0;font-size:15px;text-decoration:underline;color:var(--soft)}
+</style>
+<main class="in" id="panel" role="tabpanel" aria-labelledby="month">
+  <p id="state" role="status">Einträge werden geladen …</p>
+  <ol id="days"></ol>
+</main>
+
+<style>
+.out{background:var(--pink);margin-top:36px}
+.out .in{padding-block:28px 90px}
+.out h2{font-size:28px;line-height:1.05;font-weight:800;margin:0 0 14px}
+.out label{display:block;font-weight:600;margin-bottom:6px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+#name{flex:1 1 240px;height:48px;border:1px solid var(--ink);border-radius:6px;background:var(--bg);padding:0 12px}
+#pdf{flex:0 1 auto;min-height:48px;background:var(--ink);color:var(--bg)}
+.out h2.b{margin-top:36px}
+#bsave,#bload{border:1px solid var(--ink)}
+.out p{margin:12px 0 0;max-width:60ch}
+#toast{position:fixed;inset:auto 16px 16px;margin:auto;max-width:420px;background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 8px 6px 16px;display:flex;align-items:center;justify-content:space-between}
+#toast button{text-decoration:underline}
+</style>
+<section class="out"><div class="in">
+  <h2>Monat ausdrucken</h2>
+  <label for="name">Name auf dem Ausdruck (freiwillig)</label>
+  <div class="row"><input id="name" type="text" maxlength="80" autocomplete="name" disabled><button id="pdf">PDF erstellen</button></div>
+  <p id="pdfmsg" role="status">Eine A4-Seite, oben Monat und „Tagespflegefahrten“, darunter alle Tage, Zeiten und die Monatssumme. Im Teilen-Menü „Drucken“ wählen oder das PDF in Dateien sichern.</p>
+  <h2 class="b">Daten sichern</h2>
+  <div class="row"><button id="bsave">Sicherung erstellen</button><button id="bload">Sicherung einlesen</button><input id="bfile" type="file" accept=".json,application/json" hidden></div>
+  <p id="bmsg" role="status">Die Zeiten liegen nur auf diesem Gerät. Mit einer Sicherung überträgst du sie zwischen iPhone und iPad. Beim Einlesen ersetzen die Tage aus der Datei vorhandene Tage.</p>
+</div></section>
+<div id="toast" role="status" hidden><span>Tag geleert</span><button id="undo">Rückgängig</button></div>
+
+<script src="speicher.js"></script>
+<script src="jspdf.umd.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),F=['a1','e1','a2','e2'],p2=n=>String(n).padStart(2,'0');
+const LBL={a1:'1. Einsatz Anfang',e1:'1. Einsatz Ende',a2:'2. Einsatz Anfang',e2:'2. Einsatz Ende'};
+const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
+const MON=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+const now=()=>{const d=new Date();return{m:d.getFullYear()+'-'+p2(d.getMonth()+1),d:p2(d.getDate())}};
+let cur=now().m,want=false,away=0,db=null,unsub=null,timer=0,note='load',undoData=null,toastT=0,nameT=0;
+const data={},loaded=new Set(),dirty=new Set(),busy=new Set(),failed=new Set(),wait={};
+
+// ---- Rechnen ----
+const min=t=>/^\d\d:\d\d/.test(t||'')?+t.slice(0,2)*60+ +t.slice(3,5):null;
+const fmt=m=>Math.floor(m/60)+':'+p2(m%60);
+const dec=m=>(m/60).toFixed(2).replace('.',',');
+function calc(v={}){
+  const r={s:[null,null],sum:0,open:false,night:false,overlap:false,any:F.some(f=>v[f])},iv=[];
+  for(const k of[0,1]){
+    const a=min(v['a'+(k+1)]),e=min(v['e'+(k+1)]);
+    if(a===null&&e===null)continue;
+    if(a===null||e===null){r.open=true;continue}
+    let d=e-a;if(d<0){d+=1440;r.night=true}
+    r.s[k]=d;r.sum+=d;iv.push([a,a+d]);
+  }
+  if(iv.length===2)r.overlap=iv[0][0]<iv[1][1]&&iv[1][0]<iv[0][1];
+  return r;
+}
+// Gesetzlicher Mindestlohn (Deutschland) in Cent, gültig ab Monat, neueste zuerst.
+const RATES=[['2027-01',1460],['2026-01',1390],['2025-01',1282]],UNTIL='2027-12';
+const rate=m=>m>UNTIL?null:RATES.find(r=>m>=r[0])?.[1]??null;
+const eur=c=>{const[a,b]=(c/100).toFixed(2).split('.');return a.replace(/\B(?=(\d{3})+$)/g,'.')+','+b+' €'};
+const pay=(m,mins)=>rate(m)===null?null:Math.round(mins*rate(m)/60);
+const nDays=m=>new Date(+m.slice(0,4),+m.slice(5),0).getDate();
+const wday=(m,d)=>new Date(+m.slice(0,4),+m.slice(5)-1,d).getDay();
+const title=m=>MON[+m.slice(5)-1]+' '+m.slice(0,4);
+const keys=m=>Array.from({length:nDays(m)},(_,i)=>m+'-'+p2(i+1));
+function monthSum(m){let s=0,n=0,open=0;for(const k of keys(m)){const c=calc(data[k]);s+=c.sum;if(c.sum)n++;if(c.open)open++}return{s,n,open}}
+
+// ---- Anzeige ----
+function build(){
+  const t=now();
+  $('month').textContent=title(cur);
+  $('year').textContent=cur.slice(0,4);
+  if(!$('tabs').children.length)$('tabs').innerHTML=MON.map((n,i)=>`<button role="tab" id="tab-${i}" data-i="${i}" aria-controls="panel" aria-label="${n}">${n.slice(0,3)}</button>`).join('');
+  for(const b of $('tabs').children){const k=cur.slice(0,5)+p2(+b.dataset.i+1),on=k===cur;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;b.classList.toggle('cur',k===t.m)}
+  $('days').innerHTML=keys(cur).map((k,i)=>{
+    const w=wday(cur,i+1),is=cur===t.m&&p2(i+1)===t.d;
+    const inp=f=>`<input type="time" id="t-${k}-${f}" data-k="${k}" data-f="${f}" aria-label="${i+1}. ${MON[+cur.slice(5)-1]}, ${LBL[f]}">`;
+    return `<li id="day-${k}" class="${w%6?'':'we'} ${is?'now':''}"><div class="d"><b>${i+1}</b><span>${is?'Heute':WD[w]}</span></div><div class="sh">${[1,2].map(n=>`<div class="s">${inp('a'+n)}<i>–</i>${inp('e'+n)}<output></output></div>`).join('')}</div><div class="f"><button data-copy="${k}">Wie zuletzt</button><button data-clear="${k}">Leeren</button><strong></strong><em></em></div></li>`}).join('');
+  paint();
+}
+const last=k=>{for(let d=+k.slice(8)-1;d>0;d--){const q=k.slice(0,8)+p2(d),c=calc(data[q]);if(c.sum&&!c.open)return q}return null};
+function paint(){
+  const ok=loaded.has(cur);
+  for(const k of keys(cur)){
+    const li=$('day-'+k),v=data[k]||{},c=calc(v);
+    for(const e of li.querySelectorAll('input')){
+      e.disabled=!ok;const x=v[e.dataset.f]||'';
+      if(e!==document.activeElement&&e.value!==x)e.value=x;
+    }
+    li.querySelectorAll('output').forEach((o,i)=>o.textContent=c.s[i]===null?'':fmt(c.s[i]));
+    li.querySelector('[data-copy]').hidden=!ok||c.any||!last(k);
+    li.querySelector('[data-clear]').hidden=!ok||!c.any;
+    li.querySelector('strong').textContent=c.sum?fmt(c.sum)+' Std.':'';
+    const em=li.querySelector('em');
+    em.className=c.open||c.overlap?'bad':'';
+    em.textContent=[c.open&&'Anfang oder Ende fehlt noch',c.overlap&&'Die beiden Einsätze überschneiden sich',c.night&&'Ende am Folgetag'].filter(Boolean).join(' · ');
+    em.hidden=!em.textContent;
+  }
+  const s=monthSum(cur);
+  $('total').textContent=ok||s.n?fmt(s.s):'–';
+  const w=pay(cur,s.s);
+  $('pay').textContent=w===null||!(ok||s.n)?'':eur(w);
+  $('rate').textContent=w===null?'Für '+cur.slice(0,4)+' ist kein Mindestlohn hinterlegt':`brutto, bei ${eur(rate(cur))} Mindestlohn pro Stunde`;
+  $('sub').textContent=`Stunden an ${s.n} ${s.n===1?'Tag':'Tagen'} (dezimal ${dec(s.s)})`+(s.open?` · ${s.open} unvollständig`:'');
+  $('pdf').disabled=!ok;
+  status();
+  if(want&&ok){want=false;setTimeout(()=>{const t=now();$('t-'+t.m+'-'+t.d+'-a1')?.focus({preventScroll:true})})}
+}
+function status(){
+  const e=$('state');let t='',bad=false;
+  if(failed.size){t='Nicht gespeichert. ';bad=true}
+  else if(note==='none'){t='Speichern ist nicht möglich. Bitte die App neu öffnen.';bad=true}
+  else if(note==='slow'){t='Die Einträge laden noch.';bad=true}
+  else if(note==='dead'){t='Die Einträge lassen sich nicht lesen. Bitte die App neu öffnen.';bad=true}
+  else if(!loaded.has(cur))t='Einträge werden geladen …';
+  else if(dirty.size||busy.size)t='Wird gespeichert …';
+  else t='Alles auf diesem Gerät gespeichert';
+  if(e.dataset.t===t)return;
+  e.dataset.t=t;e.className=bad?'bad':'';e.textContent=t;
+  if(failed.size){const b=document.createElement('button');b.textContent='Erneut versuchen';b.onclick=()=>{const l=[...failed];failed.clear();l.forEach(save);status()};e.append(b)}
+}
+
+// ---- Speichern: ein Dokument je Tag ----
+const ref=k=>db.doc('monate/'+k.slice(0,7)+'/tage/'+k.slice(8));
+function touch(k,ms=600){dirty.add(k);clearTimeout(wait[k]);wait[k]=setTimeout(()=>save(k),ms)}
+async function save(k){
+  clearTimeout(wait[k]);
+  if(!db||busy.has(k)||!dirty.has(k))return;
+  busy.add(k);dirty.delete(k);failed.delete(k);status();
+  const v={};for(const f of F)if(data[k]?.[f])v[f]=data[k][f];
+  const go=()=>Object.keys(v).length?ref(k).set(v):ref(k).delete();
+  try{
+    try{await go()}catch(e){if(e?.code!=='unavailable')throw e;await new Promise(r=>setTimeout(r,500+Math.random()*700));await go()}
+    busy.delete(k);if(dirty.has(k))save(k);
+  }catch(e){busy.delete(k);dirty.add(k);failed.add(k)}
+  status();
+}
+function flush(){for(const k of[...dirty])if(!failed.has(k))save(k);if(nameT)saveName()}
+addEventListener('visibilitychange',()=>document.hidden&&flush());
+addEventListener('pagehide',flush);
+
+function listen(){
+  if(!db)return;
+  unsub?.();clearTimeout(timer);
+  const m=cur;note='';
+  timer=setTimeout(()=>{note='slow';status()},10000);
+  unsub=db.collection('monate/'+m+'/tage').onSnapshot(s=>{
+    const got={};for(const d of s.docs)got[m+'-'+d.id]=d.data();
+    for(const k of keys(m)){
+      if(dirty.has(k)||busy.has(k))continue;
+      const v={};for(const f of F)if(min(got[k]?.[f])!==null)v[f]=got[k][f].slice(0,5);
+      data[k]=v;
+    }
+    if(!s.metadata.fromCache){clearTimeout(timer);note='';loaded.add(m)}
+    if(m===cur)paint();
+  },()=>{clearTimeout(timer);note='dead';loaded.delete(m);paint()});
+}
+function go(m){flush();cur=m;build();listen()}
+const shift=n=>go(+cur.slice(0,4)+n+cur.slice(4));
+$('tabs').addEventListener('click',e=>{const i=e.target.dataset.i;if(i)go(cur.slice(0,5)+p2(+i+1))});
+$('tabs').addEventListener('keydown',e=>{
+  const i=+cur.slice(5)-1,n={ArrowRight:(i+1)%12,ArrowLeft:(i+11)%12,Home:0,End:11}[e.key];
+  if(n===undefined)return;e.preventDefault();go(cur.slice(0,5)+p2(n+1));$('tab-'+n).focus();
+});
+$('prev').onclick=()=>shift(-1);
+$('next').onclick=()=>shift(1);
+$('today').onclick=()=>{const t=now();if(cur!==t.m)go(t.m);$('day-'+t.m+'-'+t.d).scrollIntoView({block:'center'})};
+
+// Beim Öffnen: heutiger Tag oben, Cursor auf dem ersten Feld (1. Einsatz, Anfang)
+function jump(){const t=now();want=true;if(cur!==t.m||!$('day-'+t.m+'-'+t.d)?.classList.contains('now'))go(t.m);$('day-'+t.m+'-'+t.d).scrollIntoView({block:'start'});paint()}
+for(const x of['pointerdown','keydown','wheel'])addEventListener(x,()=>want=false,{capture:true,passive:true});
+addEventListener('visibilitychange',()=>{
+  if(document.hidden){away=Date.now();return}
+  const t=now();if(away&&(Date.now()-away>300000||!$('day-'+t.m+'-'+t.d)?.classList.contains('now')&&cur===t.m))jump();
+});
+
+const list=$('days');
+function edit(e){
+  const{k,f}=e.target.dataset;if(!f)return;
+  const v=e.target.value.slice(0,5);if((data[k]?.[f]||'')===v)return;
+  data[k]={...data[k],[f]:v};touch(k);paint();
+}
+list.addEventListener('input',edit);list.addEventListener('change',edit);
+list.addEventListener('focusout',()=>setTimeout(paint));
+list.addEventListener('click',e=>{
+  const c=e.target.dataset.copy,x=e.target.dataset.clear;
+  if(c){const q=last(c);if(q){data[c]={...data[q]};touch(c,0);paint()}}
+  if(x){undoData=[x,data[x]];data[x]={};touch(x,0);paint();$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,7000)}
+});
+$('undo').onclick=()=>{if(undoData){data[undoData[0]]=undoData[1];touch(undoData[0],0);undoData=null;paint()}$('toast').hidden=true};
+
+// ---- Name ----
+let nameBusy=false;
+async function saveName(){
+  clearTimeout(nameT);nameT=0;if(!db)return;
+  if(nameBusy){nameT=setTimeout(saveName,500);return}
+  nameBusy=true;
+  try{await db.doc('einstellungen/druck').set({name:$('name').value.trim()})}
+  catch(e){$('pdfmsg').textContent='Der Name konnte nicht gespeichert werden, steht aber auf dem PDF.'}
+  nameBusy=false;
+}
+$('name').addEventListener('input',()=>{clearTimeout(nameT);nameT=setTimeout(saveName,800)});
+
+// ---- PDF ----
+function makePdf(m,name){
+  const doc=new jspdf.jsPDF({unit:'mm',format:'a4'}),L=16,R=194;
+  const T=(s,x,y,o={})=>{doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(o.z||10);doc.text(String(s),x,y,{align:o.a||'left'})};
+  const ms=monthSum(m),w=pay(m,ms.s);
+  T(title(m),L,20,{b:1,z:22});
+  if(w!==null){T(eur(w),R,20,{b:1,z:22,a:'right'});T(`${fmt(ms.s)} Std. × ${eur(rate(m))} Mindestlohn, brutto`,R,28,{a:'right'})}
+  T('Tagespflegefahrten',L,28,{b:1,z:15});
+  if(name)T(name,L,35,{z:12});
+  let y=name?44:39;
+  const X=[L+1,50,70,92,115,135,157,R-1];
+  T('1. Einsatz',X[1],y,{b:1});T('2. Einsatz',X[4],y,{b:1});y+=5;
+  ['Tag','Anfang','Ende','Stunden','Anfang','Ende','Stunden','Gesamt'].forEach((h,i)=>T(h,X[i]+([3,6].includes(i)?14:0),y,{b:1,a:[3,6,7].includes(i)?'right':'left'}));
+  y+=2;doc.setLineWidth(.5);doc.line(L,y,R,y);doc.setLineWidth(.1);
+  const H=6.4;
+  keys(m).forEach((k,i)=>{
+    const v=data[k]||{},c=calc(v),w=wday(m,i+1);
+    if(w%6===0){doc.setFillColor(238);doc.rect(L,y,R-L,H,'F')}
+    const b=y+4.5;
+    T(WD[w]+' '+p2(i+1)+'.'+m.slice(5)+'.',X[0],b);
+    F.forEach((f,j)=>v[f]&&T(v[f],X[[1,2,4,5][j]],b));
+    c.s.forEach((s,j)=>s!==null&&T(fmt(s),X[j?6:3]+14,b,{a:'right'}));
+    if(c.sum)T(fmt(c.sum),X[7],b,{b:1,a:'right'});
+    else if(c.open)T('unvollständig',X[7],b,{a:'right',z:8});
+    y+=H;doc.setDrawColor(190);doc.line(L,y,R,y);doc.setDrawColor(0);
+  });
+  const s=monthSum(m);
+  doc.setLineWidth(.5);doc.line(L,y,R,y);y+=9;
+  T('Summe der geleisteten Stunden',L+1,y,{b:1,z:13});T(fmt(s.s)+' Std.',X[7],y,{b:1,z:16,a:'right'});
+  y+=6;T(`${s.n} ${s.n===1?'Arbeitstag':'Arbeitstage'}`,L+1,y);T('dezimal '+dec(s.s),X[7],y,{a:'right'});
+  if(s.open){y+=6;T('Einsätze ohne Anfang oder Ende sind nicht mitgezählt.',L+1,y,{z:9})}
+  return doc;
+}
+let dl=null;
+$('pdf').onclick=async()=>{
+  const msg=$('pdfmsg');
+  if(!window.jspdf){msg.textContent='Der PDF-Baustein konnte nicht geladen werden. Bitte Verbindung prüfen und die Seite neu öffnen.';return}
+  if(!dl){msg.textContent='Dateien lassen sich gerade nicht sichern. Bitte die App neu öffnen.';return}
+  $('pdf').disabled=true;
+  try{
+    const open=monthSum(cur).open;
+    await dl.save({filename:'Tagespflegefahrten-'+cur+'.pdf',data:makePdf(cur,$('name').value.trim()).output('blob')});
+    msg.textContent='PDF erstellt.'+(open?` Achtung: ${open} ${open===1?'Tag ist':'Tage sind'} noch unvollständig.`:'');
+  }catch(e){
+    msg.textContent=e?.code==='declined'?'Abgebrochen, es wurde nichts gesichert.':e?.code==='host_unavailable'?'Diese App kann keine Dateien sichern. Bitte die Seite im Browser öffnen.':e?.code==='rate_limited'?'Bitte kurz warten und noch einmal versuchen.':'Das PDF konnte nicht gesichert werden. Bitte noch einmal versuchen.';
+  }
+  $('pdf').disabled=!loaded.has(cur);
+};
+
+// ---- Sicherung ----
+$('bsave').onclick=async()=>{flush();try{await sicherung.save();$('bmsg').textContent='Sicherung erstellt.'}catch(e){$('bmsg').textContent=e?.code==='declined'?'Abgebrochen, es wurde nichts gesichert.':'Die Sicherung konnte nicht erstellt werden.'}};
+$('bload').onclick=()=>$('bfile').click();
+$('bfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;flush();
+  try{const n=await sicherung.load(f);$('bmsg').textContent=n+(n===1?' Tag':' Tage')+' eingelesen.'}catch(x){$('bmsg').textContent='Diese Datei ist keine gültige Sicherung dieser App.'}};
+
+// ---- Start ----
+async function start(h){
+  if(/^\d{4}-\d\d$/.test(h?.m||''))cur=h.m;
+  for(const[k,v]of Object.entries(h?.d||{})){data[k]=v;dirty.add(k)}
+  build();
+  if(!h?.m)jump();
+  const use=n=>window.appSpeicher?.use?window.appSpeicher.use(n).catch(()=>null):Promise.resolve(null);
+  use('downloads').then(x=>dl=x);
+  timer=setTimeout(()=>{note='slow';status()},10000);
+  db=await use('db');
+  clearTimeout(timer);
+  if(!db){note='none';paint();return}
+  for(const k of dirty)save(k);
+  listen();
+  db.doc('einstellungen/druck').onSnapshot(s=>{
+    if(s.metadata.fromCache)return;
+    const e=$('name');e.disabled=false;
+    if(e!==document.activeElement&&!nameT&&!nameBusy)e.value=String(s.data()?.name||'');
+  },()=>{$('name').disabled=false});
+}
+const hot=window.appSpeicher?.hot;
+hot?.snapshot?.(()=>({m:cur,d:Object.fromEntries([...dirty,...busy].map(k=>[k,data[k]]))}));
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>
