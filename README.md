@@ -17,6 +17,6 @@ Die Zeiten liegen nur auf dem jeweiligen Gerät und werden nicht zu GitHub über
 ## Anpassen
 
 - **Mindestlohn:** in `index.html` bei `RATES` (Betrag in Cent, gültig ab Monat) und `UNTIL` (letzter Monat mit bekanntem Satz).
-- **Neue Fassung:** geänderte Dateien hochladen und in `sw.js` die Nummer in `arbeitszeit-4` erhöhen.
+- **Neue Fassung:** geänderte Dateien hochladen und in `sw.js` die Nummer in `arbeitszeit-5` erhöhen.
 
 PDF-Erstellung: [jsPDF](https://github.com/parallax/jsPDF) 2.5.1, MIT-Lizenz.

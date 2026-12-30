@@ -68,11 +68,10 @@ li.now{background:var(--pink);box-shadow:-16px 0 var(--pink),16px 0 var(--pink)}
 .s{display:grid;grid-template-columns:minmax(0,1fr) 10px minmax(0,1fr) 46px;gap:6px;align-items:center}
 .s i{font-style:normal;text-align:center}
 .s output{text-align:right;color:var(--soft);font-size:15px}
-input[type=time]{appearance:none;-webkit-appearance:none;width:100%;height:44px;border:1px solid var(--line);border-radius:6px;background:var(--field);padding:0 8px;font-size:17px;font-weight:600;text-align:center}
-.now input[type=time]{background:var(--bg)}
-li.now .s:first-child input:first-child{border:2px solid #c8001e}
-input::-webkit-date-and-time-value{text-align:center;margin:0}
-input::-webkit-calendar-picker-indicator{display:none}
+.t{width:100%;height:44px;border:1px solid var(--line);border-radius:6px;background:var(--field);padding:0 4px;font-size:17px}
+.t.no{color:var(--soft);font-weight:400}
+.now .t{background:var(--bg)}
+li.now .s:first-child .t:first-child{border:2px solid #c8001e}
 .f{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;min-height:28px}
 .f strong{margin-left:auto;font-size:18px}
 .f em{flex-basis:100%;order:2;font-style:normal;font-size:14px;color:var(--soft)}
@@ -95,6 +94,19 @@ input::-webkit-calendar-picker-indicator{display:none}
 .out h2.b{margin-top:36px}
 #bsave,#bload{border:1px solid var(--ink)}
 .out p{margin:12px 0 0;max-width:60ch}
+#pick{border:0;border-radius:14px;padding:18px 16px;width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--bg);color:var(--ink);margin:auto auto 12px}
+@media(min-width:700px){#pick{margin:auto}}
+#pick::backdrop{background:#0009}
+#pick h2{font-size:20px;line-height:1.2;margin:0 0 12px}
+#pick p{margin:14px 0 6px;font-weight:600}
+#pick div{display:grid;gap:6px}
+#hh{grid-template-columns:repeat(6,minmax(0,1fr))}
+#mm{grid-template-columns:repeat(4,minmax(0,1fr))}
+#pick button{padding:0;background:var(--field);font-size:17px}
+#mm button{min-height:54px}
+#pick button[aria-pressed=true]{background:#c8001e;color:#fff}
+#pick .end{grid-template-columns:1fr 1fr;margin-top:16px}
+#pick .end button{background:none;border:1px solid var(--line);font-size:16px}
 #toast{position:fixed;inset:auto 16px 16px;margin:auto;max-width:420px;background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 8px 6px 16px;display:flex;align-items:center;justify-content:space-between}
 #toast button{text-decoration:underline}
 </style>
@@ -107,6 +119,7 @@ input::-webkit-calendar-picker-indicator{display:none}
   <div class="row"><button id="bsave">Sicherung erstellen</button><button id="bload">Sicherung einlesen</button><input id="bfile" type="file" accept=".json,application/json" hidden></div>
   <p id="bmsg" role="status">Die Zeiten liegen nur auf diesem Gerät. Mit einer Sicherung überträgst du sie zwischen iPhone und iPad. Beim Einlesen ersetzen die Tage aus der Datei vorhandene Tage.</p>
 </div></section>
+<dialog id="pick" aria-labelledby="ptitle"><h2 id="ptitle"></h2><p>Stunde</p><div id="hh"></div><p>Minuten</p><div id="mm"></div><div class="end"><button id="pdel">Zeit löschen</button><button id="pcancel">Abbrechen</button></div></dialog>
 <div id="toast" role="status" hidden><span>Tag geleert</span><button id="undo">Rückgängig</button></div>
 
 <script src="speicher.js"></script>
@@ -157,18 +170,20 @@ function build(){
   for(const b of $('tabs').children){const k=cur.slice(0,5)+p2(+b.dataset.i+1),on=k===cur;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;b.classList.toggle('cur',k===t.m)}
   $('days').innerHTML=keys(cur).map((k,i)=>{
     const w=wday(cur,i+1),is=cur===t.m&&p2(i+1)===t.d;
-    const inp=f=>`<input type="time" id="t-${k}-${f}" data-k="${k}" data-f="${f}" aria-label="${i+1}. ${MON[+cur.slice(5)-1]}, ${LBL[f]}">`;
+    const inp=f=>`<button type="button" class="t" id="t-${k}-${f}" data-k="${k}" data-f="${f}"></button>`;
     return `<li id="day-${k}" class="${w%6?'':'we'} ${is?'now':''}"><div class="d"><b>${i+1}</b><span>${is?'Heute':WD[w]}</span></div><div class="sh">${[1,2].map(n=>`<div class="s">${inp('a'+n)}<i>–</i>${inp('e'+n)}<output></output></div>`).join('')}</div><div class="f"><button data-copy="${k}">Wie zuletzt</button><button data-clear="${k}">Leeren</button><strong></strong><em></em></div></li>`}).join('');
   paint();
 }
+const name=(k,f)=>`${WD[wday(k.slice(0,7),+k.slice(8))]} ${+k.slice(8)}. ${MON[+k.slice(5,7)-1]}, ${LBL[f]}`;
 const last=k=>{for(let d=+k.slice(8)-1;d>0;d--){const q=k.slice(0,8)+p2(d),c=calc(data[q]);if(c.sum&&!c.open)return q}return null};
 function paint(){
   const ok=loaded.has(cur);
   for(const k of keys(cur)){
     const li=$('day-'+k),v=data[k]||{},c=calc(v);
-    for(const e of li.querySelectorAll('input')){
+    for(const e of li.querySelectorAll('.t')){
       e.disabled=!ok;const x=v[e.dataset.f]||'';
-      if(e!==document.activeElement&&e.value!==x)e.value=x;
+      e.textContent=x||'--:--';e.classList.toggle('no',!x);
+      e.setAttribute('aria-label',name(k,e.dataset.f)+': '+(x||'leer'));
     }
     li.querySelectorAll('output').forEach((o,i)=>o.textContent=c.s[i]===null?'':fmt(c.s[i]));
     li.querySelector('[data-copy]').hidden=!ok||c.any||!last(k);
@@ -258,13 +273,30 @@ addEventListener('visibilitychange',()=>{
 });
 
 const list=$('days');
-function edit(e){
-  const{k,f}=e.target.dataset;if(!f)return;
-  const v=e.target.value.slice(0,5);if((data[k]?.[f]||'')===v)return;
+// Zeitauswahl im Viertelstundenraster
+let pk=null,ph=null;
+$('hh').innerHTML=Array.from({length:24},(_,h)=>`<button type="button" data-h="${p2(h)}">${h}</button>`).join('');
+$('mm').innerHTML=['00','15','30','45'].map(m=>`<button type="button" data-m="${m}"></button>`).join('');
+function drawPick(){
+  const v=data[pk.k]?.[pk.f]||'';
+  for(const b of $('hh').children)b.setAttribute('aria-pressed',b.dataset.h===ph);
+  for(const b of $('mm').children){b.disabled=ph===null;b.textContent=(ph??'')+':'+b.dataset.m;b.setAttribute('aria-pressed',v===ph+':'+b.dataset.m)}
+}
+function setTime(v){
+  const{k,f}=pk;$('pick').close();
+  if((data[k]?.[f]||'')===v)return;
   data[k]={...data[k],[f]:v};touch(k);paint();
 }
-list.addEventListener('input',edit);list.addEventListener('change',edit);
-list.addEventListener('focusout',()=>setTimeout(paint));
+$('hh').onclick=e=>{const h=e.target.dataset.h;if(h){ph=h;drawPick()}};
+$('mm').onclick=e=>{const m=e.target.dataset.m;if(m&&ph!==null)setTime(ph+':'+m)};
+$('pdel').onclick=()=>setTime('');
+$('pcancel').onclick=()=>$('pick').close();
+$('pick').onclick=e=>{if(e.target===$('pick')){const r=$('pick').getBoundingClientRect();if(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)$('pick').close()}};
+list.addEventListener('click',e=>{
+  const{k,f}=e.target.dataset;if(!f)return;
+  const v=data[k]?.[f]||'';pk={k,f};ph=v?v.slice(0,2):null;
+  $('ptitle').textContent=name(k,f);$('pdel').hidden=!v;drawPick();$('pick').showModal();
+});
 list.addEventListener('click',e=>{
   const c=e.target.dataset.copy,x=e.target.dataset.clear;
   if(c){const q=last(c);if(q){data[c]={...data[q]};touch(c,0);paint()}}
