@@ -12,11 +12,11 @@ Web-App für iPhone und iPad: pro Tag zwei Einsätze mit Anfang und Ende, Monats
 
 ## Daten
 
-Die Zeiten liegen nur auf dem jeweiligen Gerät und werden nicht zu GitHub übertragen. Zum Übertragen und als Schutz vor Verlust: "Sicherung erstellen" und "Sicherung einlesen" in der App. Sicherungsdateien nicht in das öffentliche Repository hochladen.
+Die Zeiten und die Unterschrift liegen nur auf dem jeweiligen Gerät und werden nicht zu GitHub übertragen. Zum Übertragen und als Schutz vor Verlust: "Sicherung erstellen" und "Sicherung einlesen" in der App. Sicherungsdateien nicht in das öffentliche Repository hochladen.
 
 ## Anpassen
 
 - **Mindestlohn:** in `index.html` bei `RATES` (Betrag in Cent, gültig ab Monat) und `UNTIL` (letzter Monat mit bekanntem Satz).
-- **Neue Fassung:** geänderte Dateien hochladen und in `sw.js` die Nummer in `arbeitszeit-5` erhöhen.
+- **Neue Fassung:** geänderte Dateien hochladen und in `sw.js` die Nummer in `arbeitszeit-6` erhöhen.
 
 PDF-Erstellung: [jsPDF](https://github.com/parallax/jsPDF) 2.5.1, MIT-Lizenz.

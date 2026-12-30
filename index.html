@@ -90,7 +90,17 @@ li.now .s:first-child .t:first-child{border:2px solid #c8001e}
 .out label{display:block;font-weight:600;margin-bottom:6px}
 .row{display:flex;flex-wrap:wrap;gap:10px}
 #name{flex:1 1 240px;height:48px;border:1px solid var(--ink);border-radius:6px;background:var(--bg);padding:0 12px}
-#pdf{flex:0 1 auto;min-height:48px;background:var(--ink);color:var(--bg)}
+.sig{margin:18px 0 22px}.sig b{display:block;font-weight:600;margin-bottom:6px}
+#sigv{display:block;width:min(100%,300px);aspect-ratio:5/2;background:#fff;border-radius:6px;margin-bottom:10px}
+.out #sigdate{margin:0 0 10px}
+#sigedit,#sigdel{border:1px solid var(--ink)}
+#sign{border:0;border-radius:14px;padding:18px 16px;width:min(720px,calc(100vw - 24px));background:var(--bg);color:var(--ink)}
+#sign::backdrop{background:#0009}
+#sign h2{font-size:20px;margin:0 0 12px}
+#pad{display:block;width:100%;aspect-ratio:5/2;background:#fff;border:1px solid var(--soft);border-radius:8px;touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none}
+#sign .row{margin-top:14px}#sign .row button{flex:1 1 130px;border:1px solid var(--line);padding:0 8px}
+#sign #sigok{background:var(--ink);color:var(--bg)}
+#pdf{min-height:48px;background:var(--ink);color:var(--bg)}
 .out h2.b{margin-top:36px}
 #bsave,#bload{border:1px solid var(--ink)}
 .out p{margin:12px 0 0;max-width:60ch}
@@ -113,13 +123,16 @@ li.now .s:first-child .t:first-child{border:2px solid #c8001e}
 <section class="out"><div class="in">
   <h2>Monat ausdrucken</h2>
   <label for="name">Name auf dem Ausdruck (freiwillig)</label>
-  <div class="row"><input id="name" type="text" maxlength="80" autocomplete="name" disabled><button id="pdf">PDF erstellen</button></div>
-  <p id="pdfmsg" role="status">Eine A4-Seite, oben Monat und „Tagespflegefahrten“, darunter alle Tage, Zeiten und die Monatssumme. Im Teilen-Menü „Drucken“ wählen oder das PDF in Dateien sichern.</p>
+  <div class="row"><input id="name" type="text" maxlength="80" autocomplete="name" disabled></div>
+  <div class="sig"><b id="siglab"></b><svg id="sigv" role="img" aria-label="Deine Unterschrift" hidden></svg><p id="sigdate" hidden></p><div class="row"><button id="sigedit" disabled>Unterschreiben</button><button id="sigdel" hidden>Unterschrift löschen</button></div></div>
+  <button id="pdf">PDF erstellen</button>
+  <p id="pdfmsg" role="status">Eine A4-Seite, oben Monat und „Tagespflegefahrten“, darunter alle Tage, Zeiten und die Monatssumme. Unten stehen Datum und Unterschrift; ohne Unterschrift bleiben die Linien zum Ausfüllen mit dem Stift leer. Im Teilen-Menü „Drucken“ wählen oder das PDF in Dateien sichern.</p>
   <h2 class="b">Daten sichern</h2>
   <div class="row"><button id="bsave">Sicherung erstellen</button><button id="bload">Sicherung einlesen</button><input id="bfile" type="file" accept=".json,application/json" hidden></div>
   <p id="bmsg" role="status">Die Zeiten liegen nur auf diesem Gerät. Mit einer Sicherung überträgst du sie zwischen iPhone und iPad. Beim Einlesen ersetzen die Tage aus der Datei vorhandene Tage.</p>
 </div></section>
 <dialog id="pick" aria-labelledby="ptitle"><h2 id="ptitle"></h2><p>Stunde</p><div id="hh"></div><p>Minuten</p><div id="mm"></div><div class="end"><button id="pdel">Zeit löschen</button><button id="pcancel">Abbrechen</button></div></dialog>
+<dialog id="sign" aria-labelledby="stitle"><h2 id="stitle">Mit dem Finger unterschreiben</h2><canvas id="pad" width="1000" height="400" aria-label="Feld für die Unterschrift"></canvas><div class="row"><button id="sigok">Übernehmen</button><button id="signew">Neu beginnen</button><button id="sigcancel">Abbrechen</button></div></dialog>
 <div id="toast" role="status" hidden><span>Tag geleert</span><button id="undo">Rückgängig</button></div>
 
 <script src="speicher.js"></script>
@@ -253,7 +266,7 @@ function listen(){
     if(m===cur)paint();
   },()=>{clearTimeout(timer);note='dead';loaded.delete(m);paint()});
 }
-function go(m){flush();cur=m;build();listen()}
+function go(m){flush();cur=m;build();showSig();listen()}
 const shift=n=>go(+cur.slice(0,4)+n+cur.slice(4));
 $('tabs').addEventListener('click',e=>{const i=e.target.dataset.i;if(i)go(cur.slice(0,5)+p2(+i+1))});
 $('tabs').addEventListener('keydown',e=>{
@@ -316,8 +329,48 @@ async function saveName(){
 }
 $('name').addEventListener('input',()=>{clearTimeout(nameT);nameT=setTimeout(saveName,800)});
 
+// ---- Unterschrift: Striche als Punktlisten [x,y,x,y,...] im Feld 1000 x 400 ----
+// Je Monat eine Unterschrift mit dem Tag, an dem unterschrieben wurde.
+let sigs={},sigOk=false,sigBusy=false,sigM='',draft=[],pen=null;
+const deDate=d=>d.split('-').reverse().join('.');
+const strokes=v=>{const a=Array.isArray(v)?v.map(l=>Array.isArray(l)?l.map(Number).filter(Number.isFinite):[]).filter(l=>l.length>1):[];return a.length?a:null};
+function showSig(){
+  const sig=sigs[cur]?.s;
+  $('siglab').textContent='Unterschrift für '+title(cur)+' (freiwillig)';$('sigedit').disabled=!sigOk||sigBusy;
+  $('sigdate').hidden=!sig;$('sigdate').textContent=sig?'Unterschrieben am '+deDate(sigs[cur].d):'';
+  $('sigv').toggleAttribute('hidden',!sig);$('sigdel').hidden=!sig;$('sigedit').textContent=sig?'Neu unterschreiben':'Unterschreiben';
+  $('sigv').setAttribute('viewBox','0 0 1000 400');
+  $('sigv').innerHTML=(sig||[]).map(l=>`<polyline points="${(l.length<4?[...l,l[0]+1,l[1]]:l).join(' ')}" fill="none" stroke="#000" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+}
+async function saveSig(m,v){
+  if(sigBusy)return;
+  const old=sigs[m],t=now();if(v)sigs[m]={s:v,d:t.m+'-'+t.d};else delete sigs[m];sigBusy=true;showSig();
+  try{const d=db.doc('unterschriften/'+m);await(v?d.set({striche:v.map(l=>l.join(' ')),datum:sigs[m].d}):d.delete())}
+  catch(e){if(old)sigs[m]=old;else delete sigs[m];$('pdfmsg').textContent='Die Unterschrift konnte nicht geändert werden. Bitte noch einmal versuchen.'}
+  sigBusy=false;showSig();
+}
+const cx=$('pad').getContext('2d');
+function ink(){
+  cx.clearRect(0,0,1000,400);cx.lineWidth=8;cx.lineCap=cx.lineJoin='round';cx.strokeStyle='#000';
+  for(const l of draft){cx.beginPath();cx.moveTo(l[0],l[1]);if(l.length<4)cx.lineTo(l[0]+1,l[1]);for(let i=2;i<l.length;i+=2)cx.lineTo(l[i],l[i+1]);cx.stroke()}
+  $('sigok').disabled=!draft.length;
+}
+const at=e=>{const r=$('pad').getBoundingClientRect(),c=(v,m)=>Math.max(0,Math.min(m,Math.round(v)));return[c((e.clientX-r.left)/r.width*1000,1000),c((e.clientY-r.top)/r.height*400,400)]};
+$('pad').onpointerdown=e=>{if(pen!==null)return;e.preventDefault();pen=e.pointerId;$('pad').setPointerCapture(pen);draft.push(at(e));ink()};
+$('pad').onpointermove=e=>{
+  if(e.pointerId!==pen)return;const l=draft[draft.length-1];
+  for(const q of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){const[x,y]=at(q);if(l.length<6000&&Math.hypot(x-l[l.length-2],y-l[l.length-1])>3)l.push(x,y)}
+  ink();
+};
+$('pad').onpointerup=$('pad').onpointercancel=e=>{if(e.pointerId===pen)pen=null};
+$('sigedit').onclick=()=>{draft=[];pen=null;sigM=cur;$('stitle').textContent=title(cur)+' unterschreiben';ink();$('sign').showModal()};
+$('signew').onclick=()=>{draft=[];ink()};
+$('sigcancel').onclick=()=>$('sign').close();
+$('sigok').onclick=()=>{$('sign').close();saveSig(sigM,draft)};
+$('sigdel').onclick=()=>saveSig(cur,null);
+
 // ---- PDF ----
-function makePdf(m,name){
+function makePdf(m,name,sg){
   const doc=new jspdf.jsPDF({unit:'mm',format:'a4'}),L=16,R=194;
   const T=(s,x,y,o={})=>{doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(o.z||10);doc.text(String(s),x,y,{align:o.a||'left'})};
   const ms=monthSum(m),w=pay(m,ms.s);
@@ -330,11 +383,11 @@ function makePdf(m,name){
   T('1. Einsatz',X[1],y,{b:1});T('2. Einsatz',X[4],y,{b:1});y+=5;
   ['Tag','Anfang','Ende','Stunden','Anfang','Ende','Stunden','Gesamt'].forEach((h,i)=>T(h,X[i]+([3,6].includes(i)?14:0),y,{b:1,a:[3,6,7].includes(i)?'right':'left'}));
   y+=2;doc.setLineWidth(.5);doc.line(L,y,R,y);doc.setLineWidth(.1);
-  const H=6.4;
+  const H=6.2;
   keys(m).forEach((k,i)=>{
     const v=data[k]||{},c=calc(v),w=wday(m,i+1);
     if(w%6===0){doc.setFillColor(238);doc.rect(L,y,R-L,H,'F')}
-    const b=y+4.5;
+    const b=y+4.3;
     T(WD[w]+' '+p2(i+1)+'.'+m.slice(5)+'.',X[0],b);
     F.forEach((f,j)=>v[f]&&T(v[f],X[[1,2,4,5][j]],b));
     c.s.forEach((s,j)=>s!==null&&T(fmt(s),X[j?6:3]+14,b,{a:'right'}));
@@ -347,6 +400,16 @@ function makePdf(m,name){
   T('Summe der geleisteten Stunden',L+1,y,{b:1,z:13});T(fmt(s.s)+' Std.',X[7],y,{b:1,z:16,a:'right'});
   y+=6;T(`${s.n} ${s.n===1?'Arbeitstag':'Arbeitstage'}`,L+1,y);T('dezimal '+dec(s.s),X[7],y,{a:'right'});
   if(s.open){y+=6;T('Einsätze ohne Anfang oder Ende sind nicht mitgezählt.',L+1,y,{z:9})}
+  const B=281,X0=106;doc.setLineWidth(.2);doc.line(L,B,66,B);doc.line(X0,B,R,B);
+  T('Datum',L,B+4.5,{z:9});T('Unterschrift',X0,B+4.5,{z:9});
+  if(sg){
+    T(deDate(sg.d),L+1,B-1.8,{z:11});
+    const S=sg.s,xs=S.flatMap(l=>l.filter((_,i)=>i%2===0)),ys=S.flatMap(l=>l.filter((_,i)=>i%2)),lo=a=>a.reduce((p,c)=>Math.min(p,c)),hi=a=>a.reduce((p,c)=>Math.max(p,c));
+    const x0=lo(xs),y0=lo(ys),w=Math.max(1,hi(xs)-x0),h=Math.max(1,hi(ys)-y0),k=Math.min(.075,(R-X0-4)/w,14/h);
+    const px=x=>X0+3+(x-x0)*k,py=v=>B-1-(h-(v-y0))*k;
+    doc.setLineWidth(.5);doc.setLineCap('round');doc.setLineJoin('round');
+    for(const l of S){if(l.length<4)doc.line(px(l[0]),py(l[1]),px(l[0])+.1,py(l[1]));for(let i=2;i<l.length;i+=2)doc.line(px(l[i-2]),py(l[i-1]),px(l[i]),py(l[i+1]))}
+  }
   return doc;
 }
 let dl=null;
@@ -357,7 +420,7 @@ $('pdf').onclick=async()=>{
   $('pdf').disabled=true;
   try{
     const open=monthSum(cur).open;
-    await dl.save({filename:'Tagespflegefahrten-'+cur+'.pdf',data:makePdf(cur,$('name').value.trim()).output('blob')});
+    await dl.save({filename:'Tagespflegefahrten-'+cur+'.pdf',data:makePdf(cur,$('name').value.trim(),sigs[cur]).output('blob')});
     msg.textContent='PDF erstellt.'+(open?` Achtung: ${open} ${open===1?'Tag ist':'Tage sind'} noch unvollständig.`:'');
   }catch(e){
     msg.textContent=e?.code==='declined'?'Abgebrochen, es wurde nichts gesichert.':e?.code==='host_unavailable'?'Diese App kann keine Dateien sichern. Bitte die Seite im Browser öffnen.':e?.code==='rate_limited'?'Bitte kurz warten und noch einmal versuchen.':'Das PDF konnte nicht gesichert werden. Bitte noch einmal versuchen.';
@@ -375,7 +438,7 @@ $('bfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
 async function start(h){
   if(/^\d{4}-\d\d$/.test(h?.m||''))cur=h.m;
   for(const[k,v]of Object.entries(h?.d||{})){data[k]=v;dirty.add(k)}
-  build();
+  build();showSig();
   if(!h?.m)jump();
   const use=n=>window.appSpeicher?.use?window.appSpeicher.use(n).catch(()=>null):Promise.resolve(null);
   use('downloads').then(x=>dl=x);
@@ -390,6 +453,12 @@ async function start(h){
     const e=$('name');e.disabled=false;
     if(e!==document.activeElement&&!nameT&&!nameBusy)e.value=String(s.data()?.name||'');
   },()=>{$('name').disabled=false});
+  db.collection('unterschriften').onSnapshot(q=>{
+    if(q.metadata.fromCache||sigBusy)return;
+    sigOk=true;sigs={};
+    for(const x of q.docs){const v=x.data(),l=strokes(Array.isArray(v?.striche)?v.striche.map(a=>String(a).split(' ')):null);if(l&&/^\d{4}-\d\d-\d\d$/.test(v.datum))sigs[x.id]={s:l,d:v.datum}}
+    showSig();
+  },()=>{sigOk=false;showSig()});
 }
 const hot=window.appSpeicher?.hot;
 hot?.snapshot?.(()=>({m:cur,d:Object.fromEntries([...dirty,...busy].map(k=>[k,data[k]]))}));

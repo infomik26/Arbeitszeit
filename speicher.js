@@ -37,6 +37,7 @@ window.sicherung={
     for(const[k,v]of Object.entries(j.daten)){
       if(D.test(k)){const o={};for(const f of['a1','e1','a2','e2'])if(T.test(v?.[f]))o[f]=v[f];if(Object.keys(o).length){neu[k]=o;n++}}
       else if(k==='einstellungen/druck'&&typeof v?.name==='string')neu[k]={name:v.name.slice(0,80)};
+      else if(/^unterschriften\/\d{4}-\d\d$/.test(k)&&/^\d{4}-\d\d-\d\d$/.test(v?.datum)&&Array.isArray(v?.striche)&&v.striche.every(l=>/^\d{1,4}( \d{1,4})+$/.test(l)))neu[k]={striche:v.striche,datum:v.datum};
     }
     write(s=>Object.assign(s,neu));return n;
   }
